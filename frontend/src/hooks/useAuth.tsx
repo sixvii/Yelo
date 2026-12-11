@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
+import { useState, createContext, useContext, ReactNode } from 'react';
 import { apiUrl } from '@/lib/api';
 
 interface User {
@@ -9,6 +9,11 @@ interface User {
 
 interface Session {
   token: string;
+}
+
+interface AuthState {
+  user: User | null;
+  session: Session | null;
 }
 
 interface AuthContextType {
@@ -22,26 +27,34 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function getInitialAuthState(): AuthState {
+  const token = localStorage.getItem('token');
+  const userData = localStorage.getItem('user');
+
+  if (!token || !userData) {
+    return { user: null, session: null };
+  }
+
+  try {
+    const user = JSON.parse(userData) as User;
+    if (typeof user.id !== 'string' || typeof user.email !== 'string') {
+      return { user: null, session: null };
+    }
+
+    return { user, session: { token } };
+  } catch {
+    return { user: null, session: null };
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [{ user, session }, setAuthState] = useState(getInitialAuthState);
+  const loading = false;
 
   const readJson = async (res: Response) => {
     const text = await res.text();
     return text ? JSON.parse(text) : null;
   };
-
-  useEffect(() => {
-    // Check for existing session in localStorage
-    const token = localStorage.getItem('token');
-    const userData = localStorage.getItem('user');
-    if (token && userData) {
-      setSession({ token });
-      setUser(JSON.parse(userData));
-    }
-    setLoading(false);
-  }, []);
 
   const signUp = async (email: string, password: string, fullName: string) => {
     try {
@@ -60,11 +73,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextUser = data.user ?? { id: 'unknown', email, fullName };
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(nextUser));
-      setSession({ token: data.token });
-      setUser(nextUser);
+      setAuthState({ session: { token: data.token }, user: nextUser });
       return { error: null };
-    } catch (err: any) {
-      return { error: err };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err : new Error(String(err)) };
     }
   };
 
@@ -85,19 +97,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextUser = data.user ?? { id: 'unknown', email };
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(nextUser));
-      setSession({ token: data.token });
-      setUser(nextUser);
+      setAuthState({ session: { token: data.token }, user: nextUser });
       return { error: null };
-    } catch (err: any) {
-      return { error: err };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err : new Error(String(err)) };
     }
   };
 
   const signOut = async () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    setSession(null);
-    setUser(null);
+    setAuthState({ session: null, user: null });
   };
 
   return (

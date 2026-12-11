@@ -10,8 +10,6 @@ const router = express.Router();
 router.post('/signup', async (req, res) => {
   const { email, password, fullName } = req.body;
   try {
-    const existingUser = await User.findOne({ email });
-    if (existingUser) return res.status(400).json({ message: 'Email already registered' });
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = await User.create({ email, password: hashedPassword, fullName });
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
@@ -20,6 +18,9 @@ router.post('/signup', async (req, res) => {
       user: { id: user._id, email: user.email, fullName: user.fullName || '' },
     });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(400).json({ message: 'Email already registered' });
+    }
     res.status(500).json({ message: 'Server error' });
   }
 });
